@@ -116,7 +116,7 @@ def main():
     parser.add_argument("candles_csv")
     parser.add_argument("--ledger", default="forward_short_ledger.csv")
     parser.add_argument("--start-after", default=None,
-                        help="UTC candle timestamp; default is final timestamp in input on first run")
+                        help="Optional UTC timestamp override; otherwise persistent .state checkpoint is used")
     parser.add_argument("--fee-pct", type=float, default=0.20)
     args = parser.parse_args()
 
@@ -126,11 +126,15 @@ def main():
     plus_di, minus_di, adx, atr, atr_rank, adx_rank = build_indicators(bars)
     signals = accepted_signals(bars, plus_di, minus_di, adx_rank, atr)
 
-    if args.start_after is None:
-        # First run: anchor the forward test after the historical dataset.
-        cutoff = bars[-1]["time"]
-    else:
+    state_path = args.ledger + ".state"
+    if args.start_after is not None:
         cutoff = args.start_after
+    elif os.path.exists(state_path):
+        with open(state_path, encoding="utf-8") as sf:
+            cutoff = sf.read().strip()
+    else:
+        # First run anchors at the latest available candle; no historical trades are imported.
+        cutoff = bars[-1]["time"]
 
     known = set()
     if os.path.exists(args.ledger):
@@ -140,7 +144,7 @@ def main():
     additions = []
     for i in signals:
         signal_time = bars[i]["time"]
-        if signal_time <= cutoff or signal_time in known or i+1 >= len(bars):
+        if signal_time < cutoff or signal_time in known or i+1 >= len(bars):
             continue
         entry = bars[i+1]["open"]
         stop = max(b["high"] for b in bars[i-9:i+1]) + 0.25*atr[i]
@@ -180,8 +184,13 @@ def main():
             writer.writeheader()
         writer.writerows(additions)
 
+    # Advance checkpoint after processing every signal with a known next-candle open.
+    with open(state_path, "w", encoding="utf-8") as sf:
+        sf.write(bars[-1]["time"] + "\n")
+
     print(f"Bars loaded: {len(bars)}; accepted historical signals: {len(signals)}")
     print(f"Forward entries appended: {len(additions)}; ledger: {args.ledger}")
+    print("Checkpoint advanced to latest input candle.")
     if not additions:
         print("No new forward entry was ready. The next candle after a signal must exist in the input CSV.")
 
