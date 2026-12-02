@@ -41,7 +41,7 @@ The logger:
 - Appends new rows without overwriting existing ledger rows.
 - Avoids duplicate signal timestamps.
 
-For an initial run, the default cutoff is the final timestamp in the input CSV. For subsequent runs, keep the same cutoff and append newer completed candles to the input file. Run after a new 4H candle has closed and the next candle's open is present in the export.
+On the first run, the logger creates a persistent checkpoint file named `forward_short_ledger.csv.state` (or `<ledger>.state`) at the latest timestamp in the input. This deliberately excludes all historical signals. On later runs, it processes signals at or after the saved checkpoint when their next candle is available, then advances the checkpoint. Append newer completed candles to the input file and rerun. Keep the ledger and its `.state` file together. `--start-after` can override the checkpoint for deliberate manual recovery; avoid using it during normal operation.
 
 ## Ledger discipline
 
