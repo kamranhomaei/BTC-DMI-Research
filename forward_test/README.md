@@ -55,3 +55,17 @@ The minimum review sample is 20–30 **new, independent** trades. This is a rese
 - It does not monitor trades continuously; rerun it with an updated candle CSV.
 - No exchange slippage, funding, liquidation, margin constraints, or partial-fill effects are modelled.
 - The forward test starts after the historical file's final candle. Historical trades are not counted toward the new 20–30 trade target.
+
+
+## Automatic Bybit data update (Windows)
+
+Download `update_bybit_4h.py` and `run_forward_test.bat` into the same folder as the historical CSV, `forward_short_logger.py`, and the ledger/state files.
+
+Double-click `run_forward_test.bat`. It:
+1. Calls Bybit's public V5 market-kline endpoint for `category=linear`, `symbol=BTCUSDT`, `interval=240`.
+2. Refreshes the most recent candle, downloads missing candles, excludes the still-open candle, deduplicates timestamps, and checks strict 4-hour continuity.
+3. Runs the frozen SHORT forward logger only if the data update and continuity checks succeed.
+
+No API key is required. The updater uses public market data only. It never accesses account endpoints or places orders. Internet access is required. If Bybit is unavailable from your network, the script stops without running the forward logger.
+
+The first run still uses the existing ledger checkpoint. Keep the CSV, `.state`, and ledger together. Do not delete the checkpoint between runs.
