@@ -23,20 +23,54 @@ def utc_text(ms):
 
 def request_page(base_url, params, timeout):
     url = base_url.rstrip("/") + "/v5/market/kline?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": "BTC-DMI-Research-public-data-updater/1.0"})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "BTC-DMI-Research-public-data-updater/1.1",
+            "Accept": "application/json",
+        },
+    )
+    retry_delays = (5, 15, 30)
     last_error = None
-    for attempt in range(3):
+    for attempt in range(len(retry_delays) + 1):
+        attempt_started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                status = getattr(response, "status", 200)
+                body = response.read().decode("utf-8")
+            payload = json.loads(body)
             if payload.get("retCode") != 0:
-                raise RuntimeError("Bybit API error {}: {}".format(payload.get("retCode"), payload.get("retMsg")))
+                raise RuntimeError(
+                    "Bybit API error HTTP {} retCode {}: {}".format(
+                        status, payload.get("retCode"), payload.get("retMsg")
+                    )
+                )
+            if attempt:
+                print(
+                    "API request recovered on attempt {}/{} at {}.".format(
+                        attempt + 1, len(retry_delays) + 1, attempt_started
+                    ),
+                    file=sys.stderr,
+                )
             return payload
         except Exception as exc:
             last_error = exc
-            if attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-    raise RuntimeError("Bybit request failed after 3 attempts: {}".format(last_error))
+            print(
+                "API request attempt {}/{} failed at {} | URL: {} | Error: {}".format(
+                    attempt + 1, len(retry_delays) + 1, attempt_started, url, repr(exc)
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
+            if attempt < len(retry_delays):
+                delay = retry_delays[attempt]
+                print("Retrying in {} seconds...".format(delay), file=sys.stderr, flush=True)
+                time.sleep(delay)
+    raise RuntimeError(
+        "Bybit request failed after {} attempts. Last error: {}".format(
+            len(retry_delays) + 1, repr(last_error)
+        )
+    )
 
 
 def read_existing(path):
